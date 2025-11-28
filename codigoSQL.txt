@@ -1,0 +1,225 @@
+REATE TABLE Pais (
+    pais_id       BIGINT PRIMARY KEY,
+    nombre        VARCHAR(100) NOT NULL,
+    iso2          CHAR(2),
+    iso3          CHAR(3)
+);
+
+
+CREATE TABLE Ciudad (
+    ciudad_id     BIGINT PRIMARY KEY,
+    nombre        VARCHAR(100) NOT NULL,
+    pais_id       BIGINT NOT NULL REFERENCES Pais(pais_id)
+);
+
+
+CREATE TABLE TipoSuperficie (
+    tipo_superficie_id BIGINT PRIMARY KEY,
+    nombre         VARCHAR(50) NOT NULL UNIQUE
+);
+
+
+CREATE TABLE Posicion (
+    posicion_id   BIGINT PRIMARY KEY,
+    codigo        VARCHAR(5) NOT NULL UNIQUE,
+    nombre        VARCHAR(50) NOT NULL
+);
+
+
+CREATE TABLE TipoLanzamiento (
+    tipo_lanzamiento_id BIGINT PRIMARY KEY,
+    codigo         VARCHAR(20) NOT NULL UNIQUE,
+    descripcion    TEXT
+);
+
+
+CREATE TABLE ResultadoTurno (
+    resultado_turno_id BIGINT PRIMARY KEY,
+    codigo         VARCHAR(30) NOT NULL UNIQUE,
+    descripcion    TEXT
+);
+
+
+CREATE TABLE CondicionClimatica (
+    condicion_id  BIGINT PRIMARY KEY,
+    descripcion   VARCHAR(100)
+);
+
+CREATE TABLE Estadio (
+    estadio_id    BIGINT PRIMARY KEY,
+    nombre        VARCHAR(200) NOT NULL,
+    direccion     VARCHAR(300),
+    ciudad_id     BIGINT REFERENCES Ciudad(ciudad_id),
+    capacidad     INTEGER,
+    tipo_superficie_id BIGINT REFERENCES TipoSuperficie(tipo_superficie_id),
+    latitud       NUMERIC(9,6),
+    longitud      NUMERIC(9,6),
+    created_at    TIMESTAMP DEFAULT NOW(),
+    updated_at    TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE Liga (
+    liga_id       BIGINT PRIMARY KEY,
+    nombre        VARCHAR(150) NOT NULL,
+    abreviatura   VARCHAR(20),
+    pais_id       BIGINT REFERENCES Pais(pais_id)
+);
+
+CREATE TABLE Temporada (
+    temporada_id  BIGINT PRIMARY KEY,
+    liga_id       BIGINT NOT NULL REFERENCES Liga(liga_id),
+    anio          INTEGER NOT NULL,
+    descripcion   VARCHAR(200),
+    UNIQUE(liga_id, anio)
+);
+
+CREATE TABLE Equipo (
+    equipo_id     BIGINT PRIMARY KEY,
+    nombre        VARCHAR(200) NOT NULL,
+    abreviatura   VARCHAR(10),
+    ciudad_id     BIGINT REFERENCES Ciudad(ciudad_id),
+    estadio_principal_id BIGINT REFERENCES Estadio(estadio_id),
+    created_at    TIMESTAMP DEFAULT NOW()
+);
+
+
+CREATE TABLE Jugador (
+    jugador_id    BIGINT PRIMARY KEY,
+    nombre        VARCHAR(200) NOT NULL,
+    apellido      VARCHAR(200),
+    fecha_nacimiento DATE,
+    mano_bateo    VARCHAR(10),
+    mano_lanzamiento VARCHAR(10),
+    altura_cm     SMALLINT,
+    peso_kg       SMALLINT,
+    nacionalidad_pais_id BIGINT REFERENCES Pais(pais_id),
+    created_at    TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE EquipoJugador (
+    equipo_jugador_id BIGINT PRIMARY KEY,
+    jugador_id    BIGINT NOT NULL REFERENCES Jugador(jugador_id),
+    equipo_id     BIGINT NOT NULL REFERENCES Equipo(equipo_id),
+    posicion_principal_id BIGINT REFERENCES Posicion(posicion_id),
+    fecha_inicio  DATE NOT NULL,
+    fecha_fin     DATE,
+    contrato_detalles TEXT,
+    UNIQUE(jugador_id, equipo_id, fecha_inicio)
+);
+
+CREATE TABLE Partido (
+    partido_id    BIGINT PRIMARY KEY,
+    temporada_id  BIGINT NOT NULL REFERENCES Temporada(temporada_id),
+    fecha_hora    TIMESTAMP NOT NULL,
+    estadio_id    BIGINT REFERENCES Estadio(estadio_id),
+    equipo_local_id BIGINT NOT NULL REFERENCES Equipo(equipo_id),
+    equipo_visitante_id BIGINT NOT NULL REFERENCES Equipo(equipo_id),
+    score_local   SMALLINT,
+    score_visitante SMALLINT,
+    duracion_minutos INTEGER,
+    condicion_climatica_id BIGINT REFERENCES CondicionClimatica(condicion_id),
+    created_at    TIMESTAMP DEFAULT NOW(),
+    CHECK (equipo_local_id <> equipo_visitante_id)
+);
+
+CREATE TABLE Entrada (
+    entrada_id    BIGINT PRIMARY KEY,
+    partido_id    BIGINT NOT NULL REFERENCES Partido(partido_id) ON DELETE CASCADE,
+    numero        SMALLINT NOT NULL,
+    mitad         VARCHAR(10) NOT NULL CHECK (mitad IN ('top','bottom')),
+    outs          SMALLINT DEFAULT 0,
+    runs_local    SMALLINT DEFAULT 0,
+    runs_visitante SMALLINT DEFAULT 0,
+    UNIQUE(partido_id, numero, mitad)
+);
+
+CREATE TABLE TurnoAlBate (
+    turno_id      BIGINT PRIMARY KEY,
+    entrada_id    BIGINT NOT NULL REFERENCES Entrada(entrada_id) ON DELETE CASCADE,
+    secuencia     SMALLINT NOT NULL,
+    bateador_id   BIGINT NOT NULL REFERENCES Jugador(jugador_id),
+    pitcher_id    BIGINT REFERENCES Jugador(jugador_id),
+    resultado_turno_id BIGINT REFERENCES ResultadoTurno(resultado_turno_id),
+    carrera_anotada BOOLEAN DEFAULT FALSE,
+    runners_advance JSONB,
+    notas         TEXT,
+    UNIQUE(entrada_id, secuencia)
+);
+
+
+CREATE TABLE Lanzamiento (
+    lanzamiento_id BIGINT PRIMARY KEY,
+    turno_id      BIGINT NOT NULL REFERENCES TurnoAlBate(turno_id) ON DELETE CASCADE,
+    numero_en_turno SMALLINT NOT NULL,
+    tipo_lanzamiento_id BIGINT REFERENCES TipoLanzamiento(tipo_lanzamiento_id),
+    velocidad_kmh NUMERIC(5,2),
+    zona INT,
+    es_strike BOOLEAN,
+    es_contacto BOOLEAN,
+    es_in_play BOOLEAN,
+    descripcion_resultado VARCHAR(200),
+    created_at    TIMESTAMP DEFAULT NOW(),
+    UNIQUE(turno_id, numero_en_turno)
+);
+
+
+CREATE TABLE EstadisticaJugadorTemporada (
+    estadistica_id BIGINT PRIMARY KEY,
+    jugador_id    BIGINT NOT NULL REFERENCES Jugador(jugador_id),
+    temporada_id  BIGINT NOT NULL REFERENCES Temporada(temporada_id),
+    juegos        INTEGER DEFAULT 0,
+    ab            INTEGER DEFAULT 0,
+    hits          INTEGER DEFAULT 0,
+    dobles        INTEGER DEFAULT 0,
+    triples       INTEGER DEFAULT 0,
+    jonrones      INTEGER DEFAULT 0,
+    carreras      INTEGER DEFAULT 0,
+    bb            INTEGER DEFAULT 0,
+    so            INTEGER DEFAULT 0,
+    rbi           INTEGER DEFAULT 0,
+    avg           NUMERIC(5,3),
+    obp           NUMERIC(5,3),
+    slg           NUMERIC(5,3),
+    UNIQUE(jugador_id, temporada_id)
+);
+
+CREATE TABLE EstadisticaJugadorPartido (
+    estad_partido_id BIGINT PRIMARY KEY,
+    jugador_id    BIGINT NOT NULL REFERENCES Jugador(jugador_id),
+    partido_id    BIGINT NOT NULL REFERENCES Partido(partido_id),
+    ab            INTEGER DEFAULT 0,
+    hits          INTEGER DEFAULT 0,
+    rbi           INTEGER DEFAULT 0,
+    runs_scored   INTEGER DEFAULT 0,
+    stolen_bases  INTEGER DEFAULT 0,
+    errors        INTEGER DEFAULT 0,
+    notas         TEXT,
+    UNIQUE(jugador_id, partido_id)
+);
+
+CREATE TABLE CalidadRegistro (
+    calidad_id    BIGINT PRIMARY KEY,
+    tabla_origen  VARCHAR(100) NOT NULL,
+    registro_id   BIGINT NOT NULL,
+    nivel         VARCHAR(20) NOT NULL CHECK (nivel IN ('OK','WARN','ERROR','CORREGIDO')),
+    codigo_issue  VARCHAR(50),
+    descripcion   TEXT,
+    usuario       VARCHAR(100),
+    fecha_registro TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE FuenteDatos (
+    fuente_id     BIGINT PRIMARY KEY,
+    nombre        VARCHAR(200) NOT NULL,
+    tipo          VARCHAR(50),
+    detalles      TEXT
+);
+
+CREATE TABLE RegistroOrigen (
+    origen_id     BIGINT PRIMARY KEY,
+    tabla_origen  VARCHAR(100) NOT NULL,
+    registro_id   BIGINT NOT NULL,
+    fuente_id     BIGINT REFERENCES FuenteDatos(fuente_id),
+    fecha_ingesta TIMESTAMP DEFAULT NOW(),
+    notas         TEXT
+);
